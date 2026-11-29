@@ -11,6 +11,8 @@ import os
 import re
 import time
 import uuid
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from llamada_con_plazo import PlazoAgotado, generar_con_plazo
@@ -551,16 +553,26 @@ def main() -> None:
     with st.sidebar:
         st.header("Material")
         st.caption(f"Modelo: {modelo}")
-        ruta = st.text_input("Ruta de carpeta o PDF", placeholder=r"C:\Users\...\Apuntes")
-        recursivo = st.checkbox("Incluir subcarpetas")
+        if "carpeta" not in st.session_state:
+            st.session_state.carpeta = tempfile.mkdtemp(prefix="pdfs_")
+
+        subidos = st.file_uploader("Sube tus PDFs", type="pdf", accept_multiple_files=True)
         if st.button("Cargar", use_container_width=True):
-            try:
-                with st.spinner("Leyendo PDF..."):
-                    paginas, avisos = cargar_pdfs(ruta, recursivo)
-                st.session_state.update(paginas=paginas, avisos=avisos, ruta=ruta.strip().strip('"'))
-            except ValueError as e:
-                st.session_state.update(paginas=[], avisos=[])
-                st.error(str(e))
+            if not subidos:
+                st.warning("Selecciona al menos un PDF.")
+            else:
+                carpeta = Path(st.session_state.carpeta)
+                shutil.rmtree(carpeta, ignore_errors=True)
+                carpeta.mkdir(parents=True)
+                for f in subidos:
+                    (carpeta / Path(f.name).name).write_bytes(f.getvalue())
+                try:
+                    with st.spinner("Leyendo PDF..."):
+                        paginas, avisos = cargar_pdfs(str(carpeta), False)
+                    st.session_state.update(paginas=paginas, avisos=avisos, ruta="PDFs subidos")
+                except ValueError as e:
+                    st.session_state.update(paginas=[], avisos=[])
+                    st.error(str(e))
         if st.session_state.paginas:
             pdfs = {p["archivo"] for p in st.session_state.paginas}
             vis = sum(1 for p in st.session_state.paginas if p.get("visual"))
@@ -591,7 +603,7 @@ def main() -> None:
 
     if st.button("Responder", type="primary"):
         if not st.session_state.paginas:
-            st.error("Primero carga una ruta con PDF en la barra lateral.")
+            st.error("Primero sube y carga tus PDF en la barra lateral.")
         elif not api_key:
             st.error("Falta GEMINI_API_KEY en el archivo .env.")
         elif not pregunta or len(opciones) < 2:
