@@ -1,3 +1,4 @@
 .env
 historia.json
 historial.json
+.streamlit/secrets.toml
